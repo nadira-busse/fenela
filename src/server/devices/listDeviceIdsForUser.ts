@@ -1,0 +1,31 @@
+// Privileged, server-only enumeration of every Device owned by a given
+// user id. Used exclusively by the account deletion core
+// (src/server/account/deleteAccountForUser.ts) to find every Device whose
+// operational KV state must be cleaned up before the account's auth.users
+// row — and, via cascade, its devices/push_subscriptions rows — is
+// deleted.
+//
+// Deliberately uses the privileged admin client rather than the normal
+// RLS-scoped client: this deletion core is also used by inactivity
+// deletion, which has no browser session or cookies
+// to scope a normal client. This helper must not assume a session exists.
+// Because the admin client bypasses Row Level Security, ownership
+// is enforced explicitly here via `.eq("user_id", userId)`, not implicitly
+// by policy.
+//
+// Not filtered by revoked_at — account deletion must clean up every Device
+// this user has ever owned, not only currently-active ones.
+
+import { createSupabaseAdminClient } from "@/lib/supabase/adminClient";
+
+export async function listDeviceIdsForUser(userId: string): Promise<string[]> {
+  const supabase = createSupabaseAdminClient();
+
+  const { data, error } = await supabase.from("devices").select("id").eq("user_id", userId);
+
+  if (error) {
+    throw new Error(`Failed to list devices for user: ${error.message}`);
+  }
+
+  return (data ?? []).map((row) => row.id);
+}

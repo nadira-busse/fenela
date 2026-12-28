@@ -1,0 +1,24 @@
+-- Fenéla service_role grants for the privileged
+-- push_subscriptions cleanup path.
+--
+-- BYPASSRLS lets service_role
+-- skip Row Level Security policy evaluation, but standard SQL GRANT/REVOKE
+-- table privileges are still enforced for every role, service_role included.
+-- The persistence foundation grants push_subscriptions access to
+-- authenticated users; the privileged cleanup path needs its own grants.
+--
+-- The privileged admin cleanup path uses the privileged server-only client
+-- (src/lib/supabase/adminClient.ts, SUPABASE_SECRET_KEY) for one narrow job:
+-- deleting a terminal-invalid PushSubscription during cron cleanup
+-- (src/server/devices/deletePushSubscriptionByDeviceId.ts). Running
+-- that exact operation against the real local database failed with
+-- "permission denied for table push_subscriptions" until this grant was
+-- added.
+--
+-- Scoped to exactly the one table and the two operations
+-- (read-to-confirm-idempotency, delete) this cleanup path needs. Not
+-- extended to devices/reminder_preferences/user_preferences/goals/anything
+-- else — none of that data is ever touched by this cleanup, and it must
+-- stay that way; no speculative privilege grants are included.
+
+grant select, delete on public.push_subscriptions to service_role;
